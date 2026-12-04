@@ -43,14 +43,15 @@ rejected (converters `stop()` without the 3.0 columns).
 - PURPLE's germline VCF goes to CPSR **unfiltered**: no FILTER selection, no GT inference (the old
   `FILTER_GERMLINE_DNA` step was for PAVE, which wrote every GT as `./.`). CPSR itself keeps PASS only and
   drops `./.`, so PURPLE's `LOW_TUMOR_VCN` calls and its uncalled GTs never reach the MAF
-- `PCGR` keeps only the normal's column, found by name (`<subject>-N`; PURPLE's column order is undocumented and
-  can put the tumour first), and strips all INFO. No `<subject>-N` column fails the task
+- `PCGR` keeps only the normal's column, found by name (PURPLE's column order is undocumented and can put the
+  tumour first): `<subject>-N`, else the other column of a two-column VCF that contains `sample_id` (normals
+  named otherwise, or shared across subjects). Anything else fails the task. It strips all INFO
 - A subject without a germline VCF also loses its somatic MAF (`MAFSMITH` input joins on `ger_dna_vcf`)
 - INFO is stripped because CPSR aborts on clashing tags such as PAVE's `IMPACT`, kept by PURPLE. CPSR exits 0
   on failure, so any `- ERROR -` log line fails the task — never fall through to the header-only placeholder
 - `PCGR` writes `<sample>.cpsr_debug/` (log, GT summaries, side outputs) in its work dir, **not published**: its copy
   hung shutdown on the cluster FS; `ext.args = '--debug'` keeps
-  intermediates. CPSR output is named `<subject>-N`; `PCGR` renames it to `<sample>`, and writes a
+  intermediates. CPSR output is named after the normal column; `PCGR` renames it to `<sample>`, and writes a
   header-only placeholder only when CPSR wrote nothing (= no germline calls downstream)
 - `CONVERT_CPSR_TO_MAF` keeps Pathogenic / Likely Pathogenic / VUS on CPSR's **final** classification
   (`CLASSIFICATION` in cpsr >= 2.3, `FINAL_CLASSIFICATION` <= 2.2, found by name, fails if neither),

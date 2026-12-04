@@ -70,7 +70,35 @@ nextflow_process {
         }
     }
 
-    test("no <subject>-N column — the task fails instead of guessing") {
+    test("normal not named <subject>-N and shared with another subject — the column besides the tumour") {
+
+        when {
+            process {
+                """
+                input[0] = Channel.of([
+                    [group: 'TEST', subject: 'S2', sample: 'S2-T'],
+                    file('${projectDir}/tests/modules/fixtures/purple_germline_shared_normal.vcf.gz'),
+                    file('${projectDir}/tests/modules/fixtures/purple_germline_shared_normal.vcf.gz.tbi')
+                ])
+                input[1] = file('${projectDir}/assets/test_data/annotations')
+                input[2] = file('${projectDir}/assets/test_data/reference')
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def out = process.out[0][0][1].toString()
+            assert out.endsWith('S2-T.cpsr.grch38.classification.tsv.gz')
+            assert path(out).linesGzip.size() == 2
+            def debug = process.out.debug[0][1].toString()
+            assert path("${debug}/cpsr.log").text.contains('fake cpsr: sample_id=S1-Normal-N')
+            def summary = path("${debug}/input_summary.txt").text
+            assert summary.readLines().find { it.startsWith('samples:') }.trim() == 'samples: S1-Normal-N'
+        }
+    }
+
+    test("no <subject>-N column and no tumour/normal pair with the sample — the task fails instead of guessing") {
 
         when {
             process {
@@ -88,7 +116,7 @@ nextflow_process {
 
         then {
             assert process.failed
-            assert process.errorReport.contains('has no sample column T9-N')
+            assert process.errorReport.contains('has no sample column T9-N, and is not a pair of T9-T and one normal')
         }
     }
 

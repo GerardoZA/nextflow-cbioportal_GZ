@@ -16,18 +16,23 @@ process PCGR {
         tuple val(meta), path("${meta.sample}.cpsr_debug"),                         emit: debug
 
     script:
-    def cpsr_id = "${meta.subject}-N"
     def debug   = "${meta.sample}.cpsr_debug"
     def args    = task.ext.args ?: ''   // e.g. '--debug' keeps CPSR's intermediate validation VCFs
     """
     mkdir -p ${debug}
 
     # CPSR gets PURPLE's calls unfiltered: normal column only (by name), INFO stripped (CPSR aborts on clashing tags like IMPACT)
-    if ! bcftools query -l ${ger_dna_vcf} | grep -qxF "${cpsr_id}"; then
-        echo "ERROR: ${ger_dna_vcf} has no sample column ${cpsr_id}; columns: \$(bcftools query -l ${ger_dna_vcf} | tr '\\n' ' ')" >&2
+    # Normal = <subject>-N, else the other column of a tumour/normal pair (normals named otherwise or shared across subjects)
+    columns=\$(bcftools query -l ${ger_dna_vcf})
+    if echo "\$columns" | grep -qxF "${meta.subject}-N"; then
+        normal="${meta.subject}-N"
+    elif [ "\$(echo "\$columns" | wc -l)" -eq 2 ] && echo "\$columns" | grep -qxF "${meta.sample}"; then
+        normal=\$(echo "\$columns" | grep -vxF "${meta.sample}")
+    else
+        echo "ERROR: ${ger_dna_vcf} has no sample column ${meta.subject}-N, and is not a pair of ${meta.sample} and one normal; columns: \$(echo \$columns)" >&2
         exit 1
     fi
-    bcftools view -s "${cpsr_id}" -Ou ${ger_dna_vcf} | bcftools annotate -x INFO -Oz -o cpsr_input.vcf.gz
+    bcftools view -s "\$normal" -Ou ${ger_dna_vcf} | bcftools annotate -x INFO -Oz -o cpsr_input.vcf.gz
     bcftools index -t cpsr_input.vcf.gz
 
     # What CPSR is given: sample columns, genotypes (CPSR drops ./.; 2.3+ also 0/0), FILTER values, contig names.
@@ -51,7 +56,7 @@ process PCGR {
     --no_html \\
     --no_pdf \\
     --clinvar_cancer_only \\
-    --sample_id ${cpsr_id} \\
+    --sample_id "\$normal" \\
     ${args} 2>&1 | tee ${debug}/cpsr.log
 
     # CPSR exits 0 on failure: any ERROR fails the task rather than passing as "no variants"
@@ -62,17 +67,17 @@ process PCGR {
     fi
 
     # CPSR's other outputs (annotated PASS VCF/TSV, config, --debug intermediates) for inspection.
-    for f in ${cpsr_id}.*; do
-        [ -e "\$f" ] && [ "\$f" != "${cpsr_id}.cpsr.grch38.classification.tsv.gz" ] && cp -r "\$f" ${debug}/ || true
+    for f in "\$normal".*; do
+        [ -e "\$f" ] && [ "\$f" != "\$normal.cpsr.grch38.classification.tsv.gz" ] && cp -r "\$f" ${debug}/ || true
     done
-    for f in ${cpsr_id}*.pass.vcf.gz; do
+    for f in "\$normal"*.pass.vcf.gz; do
         [ -f "\$f" ] || continue
         { echo; echo "## after CPSR validation, panel filter and annotation: \$f"; summarise_vcf "\$f"; } >> ${debug}/input_summary.txt 2>&1 || true
     done
 
     # CPSR names its output after --sample_id (the normal); downstream expects the tumour sample name.
-    if [ -f ${cpsr_id}.cpsr.grch38.classification.tsv.gz ] && [ "${cpsr_id}" != "${meta.sample}" ]; then
-        mv ${cpsr_id}.cpsr.grch38.classification.tsv.gz ${meta.sample}.cpsr.grch38.classification.tsv.gz
+    if [ -f "\$normal.cpsr.grch38.classification.tsv.gz" ] && [ "\$normal" != "${meta.sample}" ]; then
+        mv "\$normal.cpsr.grch38.classification.tsv.gz" ${meta.sample}.cpsr.grch38.classification.tsv.gz
     fi
 
     # CPSR writes no file when it finds nothing: emit a header-only placeholder.

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CRCHUM site config (`nextflow_citadel.config`): `cosmic_data` points at COSMIC fusions v105 (was v103).
 - `data_clinical_sample.txt` gains three columns (`ONCOTREE_CODE`, `CANCER_TYPE`, `CANCER_TYPE_DETAILED`), so its checksum changes.
 
+### Fixed
+
+- **`PCGR` failed for every subject whose normal is not named `<subject>-N`.** oncoanalyser takes sample names from its own samplesheet, so the normal can be named anything (`GCRC1915-Normal-N`), and one normal can serve several subjects (`GCRC2076-PDXC-P11` paired with `GCRC1915-Normal-N`). `PCGR` required a column named `<subject>-N` and exited 1 otherwise. It still takes `<subject>-N` when present; otherwise, when the germline VCF holds exactly the tumour (`sample_id`) and one other column, it takes that other column. Anything else still fails, listing the columns. Before 4.2.0 the module took the first column, which in such VCFs is the tumour: CPSR then classified the tumour's genotypes as germline. Covered in `pcgr.nf.test` by a tumour-first VCF whose normal is named after another subject.
+
 ### Removed
 
 - Unused scripts and modules: `cbioportal-converter.R`, `gen_cbioportal_converter{,2}.R`, `gen_format_dragen_fusion.R`, `gen_gene_cnv_fold_changes{,2}.R`, `gene_cnv_fold_changes.R`, `gen_get_tpm.R`, and the `DRAGEN_FUSION_SV_TO_CBIOPORTAL`, `EXTRACT_GENE_CNV_FOLD_CHANGES`, `GENE_CNV_FOLD_CHANGES_TO_CBIOPORTAL`, `GENERATE_INTERVALS`, `GET_TPM`, `INDEX_FASTA` and `SPLIT_VCF_BY_INTERVAL` modules. None was called by the pipeline.

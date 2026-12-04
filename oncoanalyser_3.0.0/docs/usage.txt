@@ -430,8 +430,11 @@ SITE CONFIGURATION
 
     Germline calls come from PURPLE's germline VCF and go to CPSR as
     PURPLE wrote them: no FILTER selection and no genotype changes.
-    PCGR only keeps the normal's sample column, <subject>-N, by name
-    and removes INFO before CPSR runs. CPSR itself analyses PASS records
+    PCGR only keeps the normal's sample column, found by name:
+    <subject>-N, or else, when the VCF holds exactly the tumour
+    (sample_id) and one other column, that other column (a normal
+    named differently or shared with another subject). Anything else
+    fails the task. INFO is removed before CPSR runs. CPSR itself analyses PASS records
     only and drops genotypes PURPLE left as ./.
 
     CPSR runs with --clinvar_cancer_only: ClinVar variants attributed
