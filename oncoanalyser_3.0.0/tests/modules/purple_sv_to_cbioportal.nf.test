@@ -99,7 +99,7 @@ nextflow_process {
         }
     }
 
-    test("Fails when no sample column is named <subject>-T") {
+    test("Fails when no sample column is named after the VCF (<tumour ID>.purple.sv.vcf.gz)") {
 
         when {
             params {
@@ -107,10 +107,12 @@ nextflow_process {
             }
             process {
                 """
+                def renamed = file('${outputDir}/TX-T.purple.sv.vcf.gz')
+                file('${projectDir}/assets/test_data/oncoanalyser_output/TEST/T1/purple/T1-T.purple.sv.vcf.gz').copyTo(renamed)
                 input[0] = Channel.of(
                     [
-                        [group: 'TEST', subject: 'TX', sample: 'TX', pipeline: 'sv'],
-                        file('${projectDir}/assets/test_data/oncoanalyser_output/TEST/T1/purple/T1-T.purple.sv.vcf.gz')
+                        [group: 'TEST', subject: 'T1', sample: 'T1', pipeline: 'sv'],
+                        renamed
                     ]
                 )
                 input[1] = file('${projectDir}/assets/test_data/annotations/biomart_grch38_ensembl_113_test.tsv')

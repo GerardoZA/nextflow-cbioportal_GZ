@@ -72,7 +72,7 @@ rejected (converters `stop()` without the 3.0 columns).
 - `data_sv.txt` needs Hugo symbols at both sites — unannotated rows are dropped
 - DNA SVs come from `purple/<subject>-T.purple.sv.vcf.gz` (`gen_purple_sv_to_cbioportal.R`), not `esvee/`. PURPLE
   keeps every input record and adds `INFERRED` breakends and `TINC_RECOVERED` SVs; we keep `PASS` BNDs with a mate.
-  The tumour column is the one named `<subject>-T` (column order is undocumented). Counts: `VF` → `Tumor_Variant_Count`,
+  The tumour column is the one named like the VCF (`<tumour ID>.purple.sv.vcf.gz`; column order is undocumented). Counts: `VF` → `Tumor_Variant_Count`,
   `SF` → split, `DF` → paired-end (ESVEE writes no `BVF`/`SR`/`PR`)
 - BND strand: `(+,-)` DEL, `(-,+)` DUP, `(+,+)/(-,-)` INV, other chr TRANSLOC. The ALT-bracket regex needs
   `perl = TRUE` (in POSIX `\\[` inside `[]` is a literal backslash: every SV was INV). `DNA_Support=Yes, RNA_Support=No`.
@@ -175,6 +175,8 @@ rejected (converters `stop()` without the 3.0 columns).
   `GENOMIC_AGGREGATE_OUTPUT` drops TPM input and the expression meta file
 - `hasOncoOutput(meta, rel)` (`workflows/genomic.nf`) skips a step when `purple/`, the PURPLE SV VCF or
   `sigs/` is absent
+- oncoanalyser files are named after the tumour's samplesheet ID: `oncoPath(meta, rel)` resolves `{t}` to `<subject>-T`,
+  else `sample_id` (e.g. `<subject>-tumor`). Never build `<subject>-T` paths directly
 - Under dna-only only, meta files exist only for data types with output (labels travel with their
   lists; case lists do this in every mode), and groups come from CNV/SV/mutation output
 - Every dna-only branch is behind `isDnaOnly()`: other modes must stay byte-identical

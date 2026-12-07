@@ -31,18 +31,30 @@ def findOncoFile(meta, path_str, label) {
 }
 
 
-// False only under dna-only when <folder>/<rel> is absent: that step is skipped for the subject.
-def hasOncoOutput(meta, rel) {
-    return !isDnaOnly() || file("${meta.folder}/${rel}", checkIfExists: false).exists()
+// <folder>/<rel>, {t} = tumour sample ID. oncoanalyser names files after the tumour's samplesheet ID, which is
+// <subject>-T by convention but can be anything (e.g. <subject>-tumor): fall back to sample_id when <subject>-T is absent.
+def oncoPath(meta, rel) {
+    def conventional = "${meta.folder}/${rel.replace('{t}', "${meta.subject}-T")}"
+    if (meta.sample == "${meta.subject}-T" || file(conventional, checkIfExists: false).exists()) {
+        return conventional
+    }
+    def by_sample = "${meta.folder}/${rel.replace('{t}', meta.sample)}"
+    return file(by_sample, checkIfExists: false).exists() ? by_sample : conventional
 }
 
 
-// [meta + [pipeline: p], <folder>/<rel>] per subject that has the file; `gate` (dna-only) skips subjects lacking it. {s} = subject
+// False only under dna-only when <folder>/<rel> is absent: that step is skipped for the subject.
+def hasOncoOutput(meta, rel) {
+    return !isDnaOnly() || file(oncoPath(meta, rel), checkIfExists: false).exists()
+}
+
+
+// [meta + [pipeline: p], <folder>/<rel>] per subject that has the file; `gate` (dna-only) skips subjects lacking it. {t} as in oncoPath
 def oncoInput(ch_samples, rel, pipeline, label, gate = null) {
     return ch_samples
-        .filter { meta -> gate == null || hasOncoOutput(meta, gate.replace('{s}', meta.subject)) }
+        .filter { meta -> gate == null || hasOncoOutput(meta, gate) }
         .map { meta ->
-            def f = findOncoFile(meta, "${meta.folder}/${rel.replace('{s}', meta.subject)}", label)
+            def f = findOncoFile(meta, oncoPath(meta, rel), label)
             f ? [meta + [pipeline: pipeline], f] : null
         }
         .filter { it != null }
@@ -53,7 +65,7 @@ def oncoInput(ch_samples, rel, pipeline, label, gate = null) {
 def dnaOnlyInputs(meta) {
     return [
         [label: 'purple/',            rel: 'purple',                                     steps: 'copy number, SVs, mutations and DBS/ID signatures'],
-        [label: 'PURPLE SV VCF',      rel: "purple/${meta.subject}-T.purple.sv.vcf.gz",  steps: 'structural variants'],
+        [label: 'PURPLE SV VCF',      rel: 'purple/{t}.purple.sv.vcf.gz',  steps: 'structural variants'],
         [label: 'sigs/',              rel: 'sigs',                                       steps: 'SBS signatures'],
     ]
 }
@@ -126,26 +138,26 @@ workflow GENOMIC {
         // ── Per-modality inputs (oncoanalyser 3.0 layout, paths relative to folder) ──
 
         // PURPLE somatic VCF → mutations
-        ch_somatic_vcf = oncoInput(ch_samples, 'purple/{s}-T.purple.somatic.vcf.gz', 'mutation', 'mutation (PURPLE somatic)', 'purple')
+        ch_somatic_vcf = oncoInput(ch_samples, 'purple/{t}.purple.somatic.vcf.gz', 'mutation', 'mutation (PURPLE somatic)', 'purple')
 
         // PURPLE germline VCF → germline mutations (to CPSR unfiltered, normal column only)
-        ch_germline_vcf = oncoInput(ch_samples, 'purple/{s}-T.purple.germline.vcf.gz', 'mutation_germline', 'germline mutation (PURPLE)', 'purple')
+        ch_germline_vcf = oncoInput(ch_samples, 'purple/{t}.purple.germline.vcf.gz', 'mutation_germline', 'germline mutation (PURPLE)', 'purple')
 
         // SAGE RNA-append VCF → somatic RNA mutations (none under dna-only)
         ch_sage_rna_vcf = isDnaOnly() ? channel.empty()
-            : oncoInput(ch_samples, 'sage_append/{s}-T/{s}-T.sage.append.vcf.gz', 'mutation_rna', 'mutation (SAGE RNA append)')
+            : oncoInput(ch_samples, 'sage_append/{t}/{t}.sage.append.vcf.gz', 'mutation_rna', 'mutation (SAGE RNA append)')
 
         // PURPLE CNV somatic + gene TSV → copy-number; the optional purity file only sets sex (else diploid baseline)
         ch_purple_cnv = ch_samples
             .filter { meta -> hasOncoOutput(meta, 'purple') }
             .map { meta ->
                 def somatic = findOncoFile(meta,
-                    "${meta.folder}/purple/${meta.subject}-T.purple.cnv.somatic.tsv",
+                    oncoPath(meta, 'purple/{t}.purple.cnv.somatic.tsv'),
                     'cnv (PURPLE somatic)')
                 def gene = findOncoFile(meta,
-                    "${meta.folder}/purple/${meta.subject}-T.purple.cnv.gene.tsv",
+                    oncoPath(meta, 'purple/{t}.purple.cnv.gene.tsv'),
                     'cnv (PURPLE gene)')
-                def purity = file("${meta.folder}/purple/${meta.subject}-T.purple.purity.tsv", checkIfExists: false)
+                def purity = file(oncoPath(meta, 'purple/{t}.purple.purity.tsv'), checkIfExists: false)
                 if (!purity.exists() || purity.isEmpty()) {
                     log.warn "No PURPLE purity file for ${meta.subject}; chrX/chrY will use a diploid baseline"
                     purity = []
@@ -155,27 +167,27 @@ workflow GENOMIC {
             .filter { it != null }
 
         // PURPLE somatic SV VCF (ESVEE's records + PURPLE copy number) → structural variants
-        ch_purple_sv = oncoInput(ch_samples, 'purple/{s}-T.purple.sv.vcf.gz', 'sv', 'sv (PURPLE)', 'purple/{s}-T.purple.sv.vcf.gz')
+        ch_purple_sv = oncoInput(ch_samples, 'purple/{t}.purple.sv.vcf.gz', 'sv', 'sv (PURPLE)', 'purple/{t}.purple.sv.vcf.gz')
 
         // Isofox gene expression → TPM (none under dna-only)
         ch_isofox_exp = isDnaOnly() ? channel.empty()
-            : oncoInput(ch_samples, 'isofox/{s}-T.isf.gene_data.tsv', 'expression', 'expression (Isofox)')
+            : oncoInput(ch_samples, 'isofox/{t}.isf.gene_data.tsv', 'expression', 'expression (Isofox)')
 
         // Isofox pass_fusions (tumor RNA) → RNA fusions for data_sv.txt (none under dna-only)
         ch_isofox_fusion = isDnaOnly() ? channel.empty()
-            : oncoInput(ch_samples, 'isofox/{s}-T.isf.pass_fusions.tsv', 'sv_rna_fusion', 'rna fusion (Isofox)')
+            : oncoInput(ch_samples, 'isofox/{t}.isf.pass_fusions.tsv', 'sv_rna_fusion', 'rna fusion (Isofox)')
 
         // Signatures: SBS fit + trinucleotide counts from snv_counts.csv; DBS and ID extracted from the PURPLE somatic VCF
-        ch_sigs_for_assignment = oncoInput(ch_samples, 'sigs/{s}-T.sig.snv_counts.csv', 'sigs', 'SNV counts (SigProfiler SBS)', 'sigs')
-        ch_sigs_counts = oncoInput(ch_samples, 'sigs/{s}-T.sig.snv_counts.csv', 'sigs_counts', 'mutational signature SNV counts', 'sigs')
-        ch_sigs_dbs    = oncoInput(ch_samples, 'purple/{s}-T.purple.somatic.vcf.gz', 'sigs_dbs', 'somatic VCF (SigProfiler DBS)', 'purple')
-        ch_sigs_id     = oncoInput(ch_samples, 'purple/{s}-T.purple.somatic.vcf.gz', 'sigs_id', 'somatic VCF (SigProfiler ID)', 'purple')
+        ch_sigs_for_assignment = oncoInput(ch_samples, 'sigs/{t}.sig.snv_counts.csv', 'sigs', 'SNV counts (SigProfiler SBS)', 'sigs')
+        ch_sigs_counts = oncoInput(ch_samples, 'sigs/{t}.sig.snv_counts.csv', 'sigs_counts', 'mutational signature SNV counts', 'sigs')
+        ch_sigs_dbs    = oncoInput(ch_samples, 'purple/{t}.purple.somatic.vcf.gz', 'sigs_dbs', 'somatic VCF (SigProfiler DBS)', 'purple')
+        ch_sigs_id     = oncoInput(ch_samples, 'purple/{t}.purple.somatic.vcf.gz', 'sigs_id', 'somatic VCF (SigProfiler ID)', 'purple')
 
         // PURPLE purity + CHORD → TMB/TML/HRD sample attributes. Absent file → NA.
         ch_sample_attributes = ch_samples
             .map { meta ->
-                def purity = file("${meta.folder}/purple/${meta.subject}-T.purple.purity.tsv", checkIfExists: false)
-                def chord  = file("${meta.folder}/chord/${meta.subject}-T.chord.prediction.tsv", checkIfExists: false)
+                def purity = file(oncoPath(meta, 'purple/{t}.purple.purity.tsv'), checkIfExists: false)
+                def chord  = file(oncoPath(meta, 'chord/{t}.chord.prediction.tsv'), checkIfExists: false)
                 if (!purity.exists() || purity.isEmpty()) {
                     log.warn "No PURPLE purity file for ${meta.subject}; TMB/TML will be NA"
                     purity = []
