@@ -177,8 +177,7 @@ rejected (converters `stop()` without the 3.0 columns).
   `sigs/` is absent
 - oncoanalyser files are named after the tumour's samplesheet ID: `oncoPath(meta, rel)` resolves `{t}` to `<subject>-T`,
   else `sample_id` (e.g. `<subject>-tumor`). Never build `<subject>-T` paths directly
-- Under dna-only only, meta files exist only for data types with output (labels travel with their
-  lists; case lists do this in every mode), and groups come from CNV/SV/mutation output
+- Groups come from CNV/SV/mutation output (other modes: `.seg` only)
 - Every dna-only branch is behind `isDnaOnly()`: other modes must stay byte-identical
 - `data_clinical_sample.txt` = TMB/HRD attributes, as in genomic mode. No DNA-only `both`
 
@@ -201,6 +200,9 @@ rejected (converters `stop()` without the 3.0 columns).
   so: genomic and genomic-dna-only modes publish it as `data_clinical_sample.txt` + meta (`workflows/genomic.nf`); both mode
   passes it to `CLINICAL`, whose `WRITE_CLINICAL_SAMPLE` / `GENERATE_CLINICAL_TEMPLATE` run
   `join_genomic_sample_attributes.R` (by `SAMPLE_ID`, before `SPLIT_CLINICAL`). Clinical mode passes `[]`
+- In every mode a `meta_*.txt` is written only for a data file produced (`ch_present` in
+  `GENOMIC_AGGREGATE_OUTPUT`): `validateData.py` fails on a meta file naming a missing data file.
+  Targeted/WES oncoanalyser has no `sigs/` (no SBS); < 2 TPM files → no expression
 - Signatures: `docs/mutational_signatures.md`. Process labels: `conf/base.config`
 
 ## Testing

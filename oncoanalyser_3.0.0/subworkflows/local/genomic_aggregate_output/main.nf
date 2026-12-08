@@ -258,16 +258,11 @@ data_filename: data_mutational_signatures_counts_ID.txt
 generic_entity_meta_properties: NAME
     """
 
-        // No expression meta file under dna-only: it would point at a data file that is never written
         meta_entries = [
             ["cna_hg38", meta_text_seg],
             ["cna_long", meta_text_long],
             ["sv", meta_text_sv],
-        ]
-        if (!isDnaOnly()) {
-            meta_entries << ["expression", meta_text_expression]
-        }
-        meta_entries += [
+            ["expression", meta_text_expression],
             ["sequenced", meta_text_mutations],
             ["mutational_signatures_contribution_SBS", meta_text_sigs],
             ["mutational_signatures_counts_SBS", meta_text_counts],
@@ -277,40 +272,32 @@ generic_entity_meta_properties: NAME
             ["mutational_signatures_counts_ID", meta_text_counts_id],
         ]
 
-        file_name_all = channel.fromList(meta_entries.collect { e -> e[0] })
-        meta_text_all  = channel.fromList(meta_entries.collect { e -> e[1] })
-        all_groups_meta = all_groups.combine(file_name_all).map { g, _f -> g }
+        // A meta file only for data files produced: one naming a missing data file fails validateData.py
+        // (e.g. targeted/WES oncoanalyser has no sigs/ → no SBS; < 2 TPM files → no expression)
+        ch_present = cnv_seg_output.map { g, _f -> [g, 'cna_hg38'] }
+            .mix(cnv_long_output.map        { g, _f -> [g, 'cna_long'] })
+            .mix(sv_output.map              { g, _f -> [g, 'sv'] })
+            .mix(expression_output.map      { g, _f -> [g, 'expression'] })
+            .mix(mutation_output.map        { g, _f -> [g, 'sequenced'] })
+            .mix(sigs_output.map            { g, _f -> [g, 'mutational_signatures_contribution_SBS'] })
+            .mix(sigs_counts_output.map     { g, _f -> [g, 'mutational_signatures_counts_SBS'] })
+            .mix(sigs_dbs_output.map        { g, _f -> [g, 'mutational_signatures_contribution_DBS'] })
+            .mix(sigs_counts_dbs_output.map { g, _f -> [g, 'mutational_signatures_counts_DBS'] })
+            .mix(sigs_id_output.map         { g, _f -> [g, 'mutational_signatures_contribution_ID'] })
+            .mix(sigs_counts_id_output.map  { g, _f -> [g, 'mutational_signatures_counts_ID'] })
+            .map { g, name -> "${g}/${name}".toString() }
+            .collect()
+            .map { names -> names.toSet() }
+            .ifEmpty([] as Set)
 
-        // dna-only: a meta file only for data files produced (e.g. no sigs/ on WES → no SBS meta)
-        if (isDnaOnly()) {
-            ch_present = cnv_seg_output.map { g, _f -> [g, 'cna_hg38'] }
-                .mix(cnv_long_output.map        { g, _f -> [g, 'cna_long'] })
-                .mix(sv_output.map              { g, _f -> [g, 'sv'] })
-                .mix(mutation_output.map        { g, _f -> [g, 'sequenced'] })
-                .mix(sigs_output.map            { g, _f -> [g, 'mutational_signatures_contribution_SBS'] })
-                .mix(sigs_counts_output.map     { g, _f -> [g, 'mutational_signatures_counts_SBS'] })
-                .mix(sigs_dbs_output.map        { g, _f -> [g, 'mutational_signatures_contribution_DBS'] })
-                .mix(sigs_counts_dbs_output.map { g, _f -> [g, 'mutational_signatures_counts_DBS'] })
-                .mix(sigs_id_output.map         { g, _f -> [g, 'mutational_signatures_contribution_ID'] })
-                .mix(sigs_counts_id_output.map  { g, _f -> [g, 'mutational_signatures_counts_ID'] })
-                .map { g, name -> "${g}/${name}".toString() }
-                .collect()
-                .map { names -> names.toSet() }
-                .ifEmpty([] as Set)
-
-            ch_meta_in = all_groups
-                .combine(channel.fromList(meta_entries))
-                .combine(ch_present)
-                .filter { g, name, _text, present -> "${g}/${name}".toString() in present }
-                .multiMap { g, name, text, _present -> group: g; label: name; text: text }
-            meta_groups = ch_meta_in.group
-            meta_labels = ch_meta_in.label
-            meta_texts  = ch_meta_in.text
-        } else {
-            meta_groups = all_groups_meta
-            meta_labels = file_name_all
-            meta_texts  = meta_text_all
-        }
+        ch_meta_in = all_groups
+            .combine(channel.fromList(meta_entries))
+            .combine(ch_present)
+            .filter { g, name, _text, present -> "${g}/${name}".toString() in present }
+            .multiMap { g, name, text, _present -> group: g; label: name; text: text }
+        meta_groups = ch_meta_in.group
+        meta_labels = ch_meta_in.label
+        meta_texts  = ch_meta_in.text
 
         GENERATE_META_FILE(
             meta_groups,

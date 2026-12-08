@@ -124,6 +124,13 @@ nextflow_workflow {
             assert path("${params.outdir}/TEST/meta_expression.txt").exists()
             assert path("${params.outdir}/TEST/meta_sequenced.txt").exists()
 
+            // genomic mode too: no signature input (e.g. targeted oncoanalyser) → no orphan meta files
+            ['contribution', 'counts'].each { kind ->
+                ['SBS', 'DBS', 'ID'].each { sig ->
+                    assert !path("${params.outdir}/TEST/meta_mutational_signatures_${kind}_${sig}.txt").exists()
+                }
+            }
+
             // Verify SEG merge: both samples present
             def seg_lines = path("${params.outdir}/TEST/data_cna_hg38.seg").readLines()
             assert seg_lines.any { it.startsWith('T1') }
@@ -482,6 +489,7 @@ nextflow_workflow {
             }
             // one TPM file is not merged, so no sample is in data_expression.txt
             assert !path("${params.outdir}/TEST/data_expression.txt").exists()
+            assert !path("${params.outdir}/TEST/meta_expression.txt").exists()
             assert ids('rna_seq_v2_mrna') == null
             assert ids('3way_complete') == null
             assert ids('cnaseq') == ['T1']
