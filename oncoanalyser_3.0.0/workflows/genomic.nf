@@ -295,7 +295,9 @@ workflow GENOMIC {
 
         ch_study_files = Channel.empty()
         if (!params.incremental) {
-            meta_text = """type_of_cancer: ${params.cancer_type}
+            // No OncoTree code given: register a study-specific type named after the study.
+            def type_of_cancer = params.cancer_type ?: params.study_id.toLowerCase().replace('-', '_')
+            meta_text = """type_of_cancer: ${type_of_cancer}
 cancer_study_identifier: add_text
 name: ${params.study_id}
 description: ${params.project_description}
@@ -304,11 +306,15 @@ reference_genome: hg38
         """
 
             GENERATE_META_FILE(all_groups, "study", meta_text)
-            GENERATE_CANCER_TYPE(all_groups)
             ch_study_files = GENERATE_META_FILE.out
-                .mix(GENERATE_CANCER_TYPE.out.flatMap { group, ct, meta_ct ->
-                    [tuple(group, ct), tuple(group, meta_ct)]
-                })
+            // An OncoTree code is already in the portal's seed; re-registering it errors on import.
+            if (!params.cancer_type) {
+                GENERATE_CANCER_TYPE(all_groups, type_of_cancer)
+                ch_study_files = ch_study_files
+                    .mix(GENERATE_CANCER_TYPE.out.flatMap { group, ct, meta_ct ->
+                        [tuple(group, ct), tuple(group, meta_ct)]
+                    })
+            }
         }
 
         // ── TMB/HRD sample attributes (cBioPortal allows only one SAMPLE_ATTRIBUTES file) ──

@@ -3,12 +3,12 @@ process GENERATE_CANCER_TYPE {
 
     input:
     val group
+    val type_of_cancer
 
     output:
     tuple val(group), path("cancer_type.txt"), path("meta_cancer_type.txt")
 
     script:
-    def type_of_cancer = params.cancer_type ?: params.study_id.toLowerCase().replace('-', '_')
     def name           = params.project_description ?: params.study_id
     """
     printf '%s\\t%s\\t%s\\t%s\\n' '${type_of_cancer}' '${name}' 'Black' 'tissue' > cancer_type.txt

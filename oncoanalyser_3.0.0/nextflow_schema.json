@@ -79,7 +79,8 @@
                 },
                 "cancer_type": {
                     "type": "string",
-                    "description": "Cancer type abbreviation for cBioPortal (e.g. mixed, lung, brca)."
+                    "pattern": "^[a-z0-9_]*$",
+                    "description": "OncoTree code, lowercase (e.g. brca, luad, coadread; https://oncotree.mskcc.org/), written as type_of_cancer in meta_study.txt. The portal already holds it, so cancer_type.txt is not written. Leave empty for a study-specific type named after study_id, registered through cancer_type.txt."
                 },
                 "incremental": {
                     "type": "boolean",

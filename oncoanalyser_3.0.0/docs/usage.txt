@@ -300,6 +300,9 @@ CORE PARAMETERS
   mode                   Yes       both                      genomic, genomic-dna-only, clinical, or both
   study_id               Yes       --                        Study identifier for meta_study.txt and output folder
   project_description    Yes       --                        Study description
+  cancer_type            No        --                        OncoTree code, lowercase (brca, luad, coadread;
+                                                             https://oncotree.mskcc.org/). Empty = a study-
+                                                             specific type named after study_id
   outdir                 No        output_<project>_<date>   Output directory
 
 GENOMIC INPUT PARAMETERS
